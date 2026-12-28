@@ -14,17 +14,51 @@ DeepSeek Harness（DSH）的待办插件：打开面板就能一眼看清还有�
 - [x] 第一步：宿主侧 `lib/index.js`，注册 `todo` 工具，JSON 原子写存储。
 - [x] 第二步：浏览器侧 `lib/client.js`，侧栏入口 + 分组清单 + 详情抽屉。
 - [x] 第三步：快速录入命令 `/todo add <text>`。
-- [ ] 第四步：完成确认面板交互（待确认徽标、确认/退回按钮）。
+- [x] 第四步：完成确认面板交互（待确认徽标、确认/退回按钮）。
+- [x] 0.2.0：面板内直接新增 / 删除待办；侧栏入口可拖动排序。
 
 ## 面板（第二步）
 
 - `package.json` 声明 `dsh.client.platform: "web"` 与 `exports["./client"]`，由 DSH 客户端模块加载器加载。
 - 侧栏 `sidebar.panellist` 入口 id 与主面板 `main` 的 key 同为 `pending-matters`，点侧栏「待办」图标切到主面板。
 - 主面板固定五桶：逾期 → 今天 → 未来 7 天 → 未排期 → 已完成，每桶带计数；逾期置顶，只有它（且有逾期条目时）使用高饱和的 error token。
-- 行内只渲染三个字段：标题、相对截止时间（今天 / 明天 / N 天后 / 逾期 N 天 / 未排期）、优先级标记（`!1`~`!3`，低饱和文本）。
+- 行内只渲染三个字段：标题、相对截止时间（今天 / 明天 / N 天后 / 逾期 N 天 / 未排期）、优先级标记（`!1`~`!3`，低饱和文本）；`done + review.pending` 的条目会在相对时间前多一个低饱和的「待确认」徽标。
 - 点击行在右侧展开详情抽屉：状态、截止（绝对日期 + 相对表述）、优先级、描述、标签；`×` 或 `Esc` 关闭。
 - 面板每 15 秒（页面可见时）以及窗口重新聚焦时刷新一次，右上角也有刷新按钮；刷新失败时保留已有列表并显示横幅。
-- 只读接口：`GET /api/dsh-pending-matters/list` → `{ ok, today, generatedAt, buckets: { overdue, today, upcoming, unscheduled, done } }`，每桶 `{ count, items }`。浏览器侧不直接读写磁盘。
+- 接口：`GET /api/dsh-pending-matters/list` → `{ ok, today, generatedAt, buckets: { overdue, today, upcoming, unscheduled, done } }`，每桶 `{ count, items }`。浏览器侧不直接读写磁盘。
+
+### 面板内新增 / 删除（0.2.0）
+
+- 标题栏「＋ 新建」展开内联表单：标题必填，截止日期（可选，带「今天 / 明天」快捷）、优先级（无 / !1 高 / !2 中 / !3 低），可展开填描述与标签（逗号分隔）；回车或「添加」提交，`Esc` 取消。
+- 抽屉底部「删除待办」→ 二次确认（「取消 / 确认删除」）后硬删除，从 `todos.json` 移除，不可恢复。删除只在面板提供，`todo` 工具没有 delete。
+
+### 确认完成（第四步）
+
+- 待确认条目带「待确认」徽标（仍在原时限桶里）；打开抽屉后出现「确认完成 / 退回清单」：
+  - 确认完成：`review.state = confirmed`，条目进入「已完成」桶；
+  - 退回清单：恢复 `status = open`、清空 `review`，按原 `due` 回到对应桶。
+- 只有面板能触发；`todo` 工具调用 `confirm` / `reopen` 一律拒绝。
+
+### 侧栏入口拖动排序（0.2.0）
+
+- 安装后左侧那几个全局面板入口（插件、插件市场、自动化任务、上下文洞察、待办、MCP 连接器……）可直接按住上下拖：拖动时目标行显示插入指示线，松手立即生效；点击仍是切换面板。
+- 「更多」固定在最后、不参与排序；未固定（收在「更多」里）的入口重新固定后按新顺序出现。
+- 顺序存到 `$DSH_HOME/pending-matters-sidebar-order.json`，重启保留；之后新装的插件默认排在末尾。
+- 实现说明：DSH 0.4.0-rc.1 没有公开的侧栏排序 API，侧栏只按各入口注册的 `options.order` 升序渲染。本插件在客户端读取 `ctx.slots.entriesOfSlot('sidebar.panellist')` 的条目对象，改写各条目的 `options.order` 并触发一次 slot 变更通知让侧栏重新同步，同时在侧栏行上挂拖拽事件。这依赖当前版本的运行时对象与 DOM 结构，**DSH 升级后可能失效**（失效时只是不能拖，待办面板不受影响）。
+
+### 本地接口一览
+
+`base = /api/dsh-pending-matters`；POST 必须带 `x-dsh-pending-matters: 1` 请求头（防跨站简单请求），请求体为 JSON 对象：
+
+| 方法与路径 | 说明 |
+| --- | --- |
+| `GET /list` | 五桶分组 + 计数 + `today` + `generatedAt` |
+| `POST /add` | 新增（字段同 `todo add` 工具），返回最新分组 + `item` |
+| `POST /delete` | `{ id }` 硬删除，返回最新分组 + `deletedId` |
+| `POST /confirm` | `{ id }` 确认完成（仅 `done + pending`），返回最新分组 + `item` |
+| `POST /reopen` | `{ id }` 退回清单（仅 `done + pending`），返回最新分组 + `item` |
+| `GET /sidebar-order` | 读取侧栏自定义顺序，默认 `[]` |
+| `POST /sidebar-order/save` | `{ order: string[] }` 保存侧栏顺序（去重、最多 100 项） |
 
 ## 快速录入 `/todo add`（第三步）
 
@@ -61,11 +95,13 @@ dsh plugin --profile web add github:JackieDing/dsh-some-pending-matters
 
 等价写法：`dsh plugin --profile web add https://github.com/JackieDing/dsh-some-pending-matters`。需要锁定某个提交时在末尾加 `#<commit>`，例如 `github:JackieDing/dsh-some-pending-matters#<commit-sha>`。
 
-### 从 npm 安装（发布到 npm 之后）
+### 从 npm 安装
 
 ```powershell
 dsh plugin --profile web add dsh-pending-matters
 ```
+
+（当前已发布 `0.1.0`；`0.2.0` 发布后同名安装即最新版本。）
 
 ### 重启并验证
 
@@ -73,7 +109,7 @@ dsh plugin --profile web add dsh-pending-matters
 
 ## 数据位置
 
-待办保存在 `$DSH_HOME/todos.json`（未设置时是 `~/.dsh/todos.json`）。写入使用同目录临时文件 + rename。
+待办保存在 `$DSH_HOME/todos.json`，侧栏排序保存在 `$DSH_HOME/pending-matters-sidebar-order.json`（未设置 `DSH_HOME` 时是 `~/.dsh`）。写入都使用同目录临时文件 + rename 原子写，同一进程内的写操作串行排队。
 
 ## 工具 `todo`
 
