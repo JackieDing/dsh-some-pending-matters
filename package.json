@@ -1,10 +1,25 @@
 {
   "name": "dsh-pending-matters",
   "version": "0.1.0",
-  "private": true,
   "description": "按紧迫度分组的待办面板：逾期、今天、未来 7 天、未排期、已完成。",
   "type": "module",
   "license": "MIT",
+  "author": "JackieDing",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "todo",
+    "pending-matters"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JackieDing/dsh-some-pending-matters.git"
+  },
+  "homepage": "https://github.com/JackieDing/dsh-some-pending-matters#readme",
+  "bugs": {
+    "url": "https://github.com/JackieDing/dsh-some-pending-matters/issues"
+  },
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",

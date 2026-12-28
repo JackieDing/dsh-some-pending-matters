@@ -49,13 +49,27 @@ DeepSeek Harness（DSH）的待办插件：打开面板就能一眼看清还有�
 
 命令由宿主直接落盘，不经过模型、不加 token；成功后会回一行“已添加待办：…”。面板最多 15 秒自动刷新到新条目，也可点右上角「刷新」立即看。
 
-## 安装到 web profile 验证
+## 安装
+
+直接用 GitHub 或 npm 安装，不需要本地文件夹。`dsh plugin ... add` 在 pnpm 成功后会自动把声明了 `dsh.bundle` 的新依赖写进该 profile 的 `dsh.profile.bundles`，不需要手工编辑 profile；包内已有构建好的 `lib/index.js` 与 `lib/client.js`，仓库安装不需要构建步骤。
+
+### 从 GitHub 安装
 
 ```powershell
-dsh plugin --profile web add link:E:\Agent\dsh-pending-matters
+dsh plugin --profile web add github:JackieDing/dsh-some-pending-matters
 ```
 
-然后重启 `dsh web`。注意：`dsh plugin ... add` 只是 pnpm 安装，不会自动把包加入 `dsh.profile.bundles`；若插件没加载，在 Plugins 页用“添加本地目录”选择本目录，或把 `dsh-pending-matters` 加入 `C:\Users\000831\.dsh\profiles\web\package.json` 的 `dsh.profile.bundles`。
+等价写法：`dsh plugin --profile web add https://github.com/JackieDing/dsh-some-pending-matters`。需要锁定某个提交时在末尾加 `#<commit>`，例如 `github:JackieDing/dsh-some-pending-matters#<commit-sha>`。
+
+### 从 npm 安装（发布到 npm 之后）
+
+```powershell
+dsh plugin --profile web add dsh-pending-matters
+```
+
+### 重启并验证
+
+安装成功后重启 `dsh web`：左侧栏出现「待办」图标，主面板是五桶分组清单；会话里敲 `/todo add 交周报 明天 !1` 会直接落盘并在面板里出现。
 
 ## 数据位置
 
@@ -73,3 +87,11 @@ dsh plugin --profile web add link:E:\Agent\dsh-pending-matters
 ## License
 
 MIT © JackieDing
+
+## 发布到 npm（维护者）
+
+```powershell
+npm login          # 或配置带 publish 权限的 NPM_TOKEN
+npm pack --dry-run # 确认包内是 lib/、cordis.patch.yml、README、LICENSE
+npm publish
+```
