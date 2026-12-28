@@ -1,6 +1,6 @@
 {
   "name": "dsh-pending-matters",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "按紧迫度分组的待办面板：逾期、今天、未来 7 天、未排期、已完成。",
   "type": "module",
   "license": "MIT",
