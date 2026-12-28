@@ -5,7 +5,7 @@ DeepSeek Harness（DSH）的待办插件：打开面板就能一眼看清还有�
 ## 设计原则
 
 - 分组固定为：逾期 → 今天 → 未来 7 天 → 未排期 → 已完成；逾期区置顶并显示逾期计数。
-- 列表行显示：左侧完成勾选框、标题、相对截止时间、优先级标记（待确认条目另有「待确认」徽标）；描述与标签放进详情抽屉。
+- 列表行显示：左侧完成勾选框、标题、相对截止时间、优先级标记、最右「开始任务」图标（待确认条目另有「待确认」徽标）；描述与标签放进详情抽屉。
 - Agent 调用 `done` 只会把待办置为 `done + review.pending`（面板显示“待确认”），必须由人在面板点“确认完成”或“退回清单”才最终落定；工具侧对 `confirm` / `reopen` 一律拒绝。
 - 不做日历视图、不做 AI 拆解/执行/复盘、不做子任务层级、不做知识库/项目归属。
 
@@ -18,6 +18,7 @@ DeepSeek Harness（DSH）的待办插件：打开面板就能一眼看清还有�
 - [x] 0.2.0：面板内直接新增 / 删除待办；侧栏入口可拖动排序。
 - [x] 0.3.0：每行勾选框直接完成/取消完成；抽屉内编辑全部字段；删除/主按钮在深色主题下的对比度修复；完成态删除线样式。
 - [x] 0.3.1：行内勾选等操作在没有打开抽屉时失败，也会在面板顶部显示「操作失败：…」提示（以前只在抽屉里显示）。
+- [x] 0.4.0：「开始任务」——行内 ▶ 图标或抽屉按钮选择工作区，打开新会话并把待办信息预填进输入框；新增可选 `prdUrl` 字段（描述里的链接可兜底）；侧栏滚动时入口列表吸附在顶部。
 
 ## 面板（第二步）
 
@@ -49,11 +50,41 @@ DeepSeek Harness（DSH）的待办插件：打开面板就能一眼看清还有�
   - 退回清单：恢复 `status = open`、清空 `review`，按原 `due` 回到对应桶。
 - 只有面板能触发；`todo` 工具调用 `confirm` / `reopen` 一律拒绝。
 
+### 开始任务（0.4.0）
+
+- 入口：每行最右侧的 ▶ 图标，或详情抽屉里的「▶ 开始任务」按钮。点击后弹出工作区选择对话框（工作区名称 + 路径；没有工作区时提示先添加）。
+- 选定工作区后调用 `ctx.uiWorkspace.openWorkspace(workspaceId, beforeOpen)` 打开/新开该工作区的会话，并在 `beforeOpen` 里用 `conversation.input.requestDraftInitialization(binding, { prompt, whenDraftExists: 'replace' })` 把上下文预填到新会话输入框；**只预填、不自动发送**，核对/修改后回车开始。
+- 上下文模板：
+
+  ```text
+  请帮我推进这条待办：
+
+  【任务】{标题}
+
+  【PRD / 参考链接】
+  {prdUrl；没有则取描述里第一个 http(s) 链接；都没有写（无）}
+
+  【描述】
+  {描述 或（无）}
+
+  【其他信息】
+  截止：{YYYY-MM-DD（相对今天） 或 未排期}
+  优先级：{!1（高）/ !2（中）/ !3（低） 或 未设置}
+  标签：{a、b 或 无}
+
+  请先阅读以上上下文，梳理实施计划并开始执行。
+  ```
+
+- PRD 链接：新增可选字段 `prdUrl`，可在新建表单的「描述与标签」区、抽屉「编辑」里填写；抽屉里展示为可点击链接。未填时抽屉与模板都会尝试取描述里的第一个链接。
+- 失败提示：打开工作区会话失败、新会话输入框不可写入、缺少接口等，错误显示在工作区对话框里的「开始任务失败：…」，对话框保留以便重试或换工作区。
+- 依赖说明：`openWorkspace` 是公开注入的客户端服务接口，`conversation.input.requestDraftInitialization` 是 DSH 当前版本写入新会话草稿的入口（与官方 `startSession` 同一路径），属内部运行时调用，DSH 大版本升级后若改名需适配。
+
 ### 侧栏入口拖动排序（0.2.0）
 
 - 安装后左侧那几个全局面板入口（插件、插件市场、自动化任务、上下文洞察、待办、MCP 连接器……）可直接按住上下拖：拖动时目标行显示插入指示线，松手立即生效；点击仍是切换面板。
 - 「更多」固定在最后、不参与排序；未固定（收在「更多」里）的入口重新固定后按新顺序出现。
 - 顺序存到 `$DSH_HOME/pending-matters-sidebar-order.json`，重启保留；之后新装的插件默认排在末尾。
+- 侧栏滚动时，全局面板入口列表（含「待办」）会吸附在顶部（`position: sticky` + 侧栏背景色），不会因为滚到下面的工作区/会话列表而消失。
 - 实现说明：DSH 0.4.0-rc.1 没有公开的侧栏排序 API，侧栏只按各入口注册的 `options.order` 升序渲染。本插件在客户端读取 `ctx.slots.entriesOfSlot('sidebar.panellist')` 的条目对象，改写各条目的 `options.order` 并触发一次 slot 变更通知让侧栏重新同步，同时在侧栏行上挂拖拽事件。这依赖当前版本的运行时对象与 DOM 结构，**DSH 升级后可能失效**（失效时只是不能拖，待办面板不受影响）。
 
 ### 本地接口一览
@@ -68,7 +99,7 @@ DeepSeek Harness（DSH）的待办插件：打开面板就能一眼看清还有�
 | `POST /confirm` | `{ id }` 确认完成（仅 `done + pending`），返回最新分组 + `item` |
 | `POST /complete` | `{ id }` 面板勾选框用：`open`/`pending` → `done + confirmed`，已确认幂等 |
 | `POST /reopen` | `{ id }` 退回/取消完成：`pending`/`confirmed` → `open`（清空 `review`），已 `open` 幂等 |
-| `POST /update` | `{ id, title?, description?, tags?, due?, priority? }` 编辑字段（`due/priority` 传 `null` 清除；忽略 `status/review` 等非编辑字段） |
+| `POST /update` | `{ id, title?, description?, tags?, prdUrl?, due?, priority? }` 编辑字段（`prdUrl/due/priority` 传 `null` 清除；忽略 `status/review` 等非编辑字段） |
 | `GET /sidebar-order` | 读取侧栏自定义顺序，默认 `[]` |
 | `POST /sidebar-order/save` | `{ order: string[] }` 保存侧栏顺序（去重、最多 100 项） |
 
@@ -127,7 +158,7 @@ dsh plugin --profile web add dsh-pending-matters
 
 | action | 说明 |
 | --- | --- |
-| `add` | 新增待办：`title` 必填，可选 `description`、`tags`、`due`（YYYY-MM-DD）、`priority`（1 最高 / 3 最低） |
+| `add` | 新增待办：`title` 必填，可选 `description`、`tags`、`prdUrl`（http/https 链接）、`due`（YYYY-MM-DD）、`priority`（1 最高 / 3 最低） |
 | `list` | 按五个桶分组返回待办及计数 |
 | `done` | 把待办置为 `done + review.pending`，等用户确认 |
 | `confirm` / `reopen` | 仅用户可在面板触发；工具调用返回拒绝 |
