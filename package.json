@@ -1,0 +1,29 @@
+{
+  "name": "dsh-pending-matters",
+  "version": "0.1.0",
+  "private": true,
+  "description": "按紧迫度分组的待办面板：逾期、今天、未来 7 天、未排期、已完成。",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}
