@@ -5,7 +5,7 @@ DeepSeek Harness（DSH）的待办插件：打开面板就能一眼看清还有�
 ## 设计原则
 
 - 分组固定为：逾期 → 今天 → 未来 7 天 → 未排期 → 已完成；逾期区置顶并显示逾期计数。
-- 列表行只显示标题、相对截止时间、优先级标记；描述与标签放进详情抽屉。
+- 列表行显示：左侧完成勾选框、标题、相对截止时间、优先级标记（待确认条目另有「待确认」徽标）；描述与标签放进详情抽屉。
 - Agent 调用 `done` 只会把待办置为 `done + review.pending`（面板显示“待确认”），必须由人在面板点“确认完成”或“退回清单”才最终落定；工具侧对 `confirm` / `reopen` 一律拒绝。
 - 不做日历视图、不做 AI 拆解/执行/复盘、不做子任务层级、不做知识库/项目归属。
 
@@ -16,13 +16,14 @@ DeepSeek Harness（DSH）的待办插件：打开面板就能一眼看清还有�
 - [x] 第三步：快速录入命令 `/todo add <text>`。
 - [x] 第四步：完成确认面板交互（待确认徽标、确认/退回按钮）。
 - [x] 0.2.0：面板内直接新增 / 删除待办；侧栏入口可拖动排序。
+- [x] 0.3.0：每行勾选框直接完成/取消完成；抽屉内编辑全部字段；删除/主按钮在深色主题下的对比度修复；完成态删除线样式。
 
 ## 面板（第二步）
 
 - `package.json` 声明 `dsh.client.platform: "web"` 与 `exports["./client"]`，由 DSH 客户端模块加载器加载。
 - 侧栏 `sidebar.panellist` 入口 id 与主面板 `main` 的 key 同为 `pending-matters`，点侧栏「待办」图标切到主面板。
 - 主面板固定五桶：逾期 → 今天 → 未来 7 天 → 未排期 → 已完成，每桶带计数；逾期置顶，只有它（且有逾期条目时）使用高饱和的 error token。
-- 行内只渲染三个字段：标题、相对截止时间（今天 / 明天 / N 天后 / 逾期 N 天 / 未排期）、优先级标记（`!1`~`!3`，低饱和文本）；`done + review.pending` 的条目会在相对时间前多一个低饱和的「待确认」徽标。
+- 行内：最左是方形勾选框，右侧三列为标题、相对截止时间（今天 / 明天 / N 天后 / 逾期 N 天 / 未排期）、优先级标记（`!1`~`!3`，低饱和文本）；`done + review.pending` 的条目会在相对时间前多一个低饱和的「待确认」徽标。
 - 点击行在右侧展开详情抽屉：状态、截止（绝对日期 + 相对表述）、优先级、描述、标签；`×` 或 `Esc` 关闭。
 - 面板每 15 秒（页面可见时）以及窗口重新聚焦时刷新一次，右上角也有刷新按钮；刷新失败时保留已有列表并显示横幅。
 - 接口：`GET /api/dsh-pending-matters/list` → `{ ok, today, generatedAt, buckets: { overdue, today, upcoming, unscheduled, done } }`，每桶 `{ count, items }`。浏览器侧不直接读写磁盘。
@@ -31,6 +32,14 @@ DeepSeek Harness（DSH）的待办插件：打开面板就能一眼看清还有�
 
 - 标题栏「＋ 新建」展开内联表单：标题必填，截止日期（可选，带「今天 / 明天」快捷）、优先级（无 / !1 高 / !2 中 / !3 低），可展开填描述与标签（逗号分隔）；回车或「添加」提交，`Esc` 取消。
 - 抽屉底部「删除待办」→ 二次确认（「取消 / 确认删除」）后硬删除，从 `todos.json` 移除，不可恢复。删除只在面板提供，`todo` 工具没有 delete。
+- 抽屉右上角「编辑」可修改标题、截止日期、优先级、描述、标签（保存 / 取消，`Esc` 取消；标题不能为空）。
+
+### 勾选框与完成态（0.3.0）
+
+- 每行最左侧的方形勾选框：未完成是空心框；点一下由人直接完成（状态直接落到 `done + review.confirmed`，因为这就是人工确认本身）。
+- 待确认条目（Agent 标了完成）的勾选框是虚线框 + 淡勾，点一下等于「确认完成」。
+- 已完成的条目是实心勾 + 标题删除线、次要色，右侧时间和优先级也降透明度；再点一下取消勾选，恢复未完成并按原截止日期回到对应桶（`review` 清空）。
+- 颜色全部走主题 token：实心按钮用 `label-primary` 背景配 `label-primary-inverted` 文字（与侧栏自身一致），避免深色/自定义背景下文字与底色同色；删除按钮使用 `state-error-primary` 的描边/实心危险样式。
 
 ### 确认完成（第四步）
 
@@ -56,7 +65,9 @@ DeepSeek Harness（DSH）的待办插件：打开面板就能一眼看清还有�
 | `POST /add` | 新增（字段同 `todo add` 工具），返回最新分组 + `item` |
 | `POST /delete` | `{ id }` 硬删除，返回最新分组 + `deletedId` |
 | `POST /confirm` | `{ id }` 确认完成（仅 `done + pending`），返回最新分组 + `item` |
-| `POST /reopen` | `{ id }` 退回清单（仅 `done + pending`），返回最新分组 + `item` |
+| `POST /complete` | `{ id }` 面板勾选框用：`open`/`pending` → `done + confirmed`，已确认幂等 |
+| `POST /reopen` | `{ id }` 退回/取消完成：`pending`/`confirmed` → `open`（清空 `review`），已 `open` 幂等 |
+| `POST /update` | `{ id, title?, description?, tags?, due?, priority? }` 编辑字段（`due/priority` 传 `null` 清除；忽略 `status/review` 等非编辑字段） |
 | `GET /sidebar-order` | 读取侧栏自定义顺序，默认 `[]` |
 | `POST /sidebar-order/save` | `{ order: string[] }` 保存侧栏顺序（去重、最多 100 项） |
 
